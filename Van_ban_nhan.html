@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OFDM · Văn bản nhận</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #edf4f3; color: #183c3a; font: 1rem/1.6 Inter, "Segoe UI", sans-serif }
+main { max-width: 48rem; margin: 8vh auto; background: white; padding: clamp(1.4rem, 5vw, 3rem); border-top: 5px solid #14796e; border-radius: 12px }
+h1 { margin: 0 0 1.5rem; line-height: 1.2 }
+label { display: block; font-weight: 600; margin-bottom: .4rem }
+input { max-width: 100%; margin-bottom: 1.5rem }
+textarea { width: 100%; padding: 1rem; font: inherit; resize: vertical; border: 1px solid #95aba8; border-radius: 6px }
+button, ::file-selector-button { font: inherit; cursor: pointer; border: 0; border-radius: 6px; padding: .55rem 1rem; background: #12665d; color: white }
+button:disabled { background: #dee5e4; color: #526561; cursor: default }
+[role=status] { min-height: 1.6em }
+</style>
+<main>
+  <h1>Gửi và nhận văn bản OFDM</h1>
+  <form id="transmitter" hidden>
+    <label for="message">Văn bản cần gửi</label>
+    <textarea id="message" rows="3" required placeholder="Nhập văn bản hoặc tọa độ"></textarea>
+    <button id="send">Gửi qua FPGA</button>
+    <small>Enter để gửi · Shift+Enter để xuống dòng</small>
+    <label for="txBits">Bit phát (TX)</label>
+    <textarea id="txBits" rows="2" readonly></textarea>
+  </form>
+  <p id="launch">Để nhập và gửi trực tiếp qua FPGA, nhấp đúp <strong>Mo_OFDM.cmd</strong> trong thư mục dự án.</p>
+  <details style="margin: 1rem 0">
+  <summary>Mở tệp bit đã nhận</summary>
+  <label for="source">Chọn tệp bit nhận từ FPGA (ofdm_rx_test.txt)</label>
+  <input id="source" type="file" accept=".txt,text/plain">
+  </details>
+  <label for="rxBits">Bit nhận (RX)</label>
+  <textarea id="rxBits" rows="2" readonly></textarea>
+  <label for="result">Văn bản nhận được</label>
+  <textarea id="result" rows="8" readonly></textarea>
+  <p id="status" role="status"></p>
+  <button id="save" disabled>Lưu văn bản UTF-8</button>
+</main>
+<script>
+const source = document.querySelector('#source');
+const result = document.querySelector('#result');
+const statusLine = document.querySelector('#status');
+const save = document.querySelector('#save');
+let decodedBytes;
+const form = document.querySelector('#transmitter');
+const message = document.querySelector('#message');
+const send = document.querySelector('#send');
+const txBits = document.querySelector('#txBits');
+const rxBits = document.querySelector('#rxBits');
+function bytesFromBits(bits) {
+  const bytes = new Uint8Array(bits.length / 8);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  }
+  return bytes;
+}
+function showDamagedText(bytes, warning) {
+  result.value = new TextDecoder('utf-8', {ignoreBOM: true}).decode(bytes);
+  statusLine.textContent = warning + ' Ký hiệu � đánh dấu đoạn không giải mã được.';
+}
+if (location.hostname === '127.0.0.1') {
+  form.hidden = false;
+  document.querySelector('#launch').hidden = true;
+  message.focus();
+  setInterval(() => fetch('/', {method: 'HEAD'}).catch(() => {}), 60000);
+} else {
+  document.querySelector('details').open = true;
+}
+message.onkeydown = event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!event.repeat && !send.disabled) form.requestSubmit();
+  }
+};
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (send.disabled) return;
+  send.disabled = source.disabled = save.disabled = true;
+  const payload = message.value;
+  txBits.value = Array.from(new TextEncoder().encode(payload),
+                            byte => byte.toString(2).padStart(8, '0')).join('');
+  rxBits.value = '';
+  source.value = '';
+  decodedBytes = undefined;
+  result.value = '';
+  statusLine.textContent = 'Đang xử lý OFDM và chờ FPGA trả kết quả…';
+  try {
+    const response = await fetch('/transmit', {method: 'POST', body: payload});
+    const reply = await response.json();
+    rxBits.value = reply.rx_bits || '';
+    const comparison = Number.isInteger(reply.bit_errors)
+      ? 'Sai ' + reply.bit_errors + '/' + rxBits.value.length + ' bit. ' : '';
+    if (!response.ok) {
+      if (Number.isInteger(reply.bit_errors) && reply.rx_bits.length % 8 === 0) {
+        showDamagedText(bytesFromBits(reply.rx_bits), comparison + reply.error);
+        return;
+      }
+      throw Error(comparison + reply.error);
+    }
+    result.value = reply.text;
+    decodedBytes = new TextEncoder().encode(reply.text);
+    save.disabled = false;
+    statusLine.textContent = comparison + 'Hiển thị văn bản từ lượt nhận duy nhất.';
+  } catch (error) {
+    statusLine.textContent = error instanceof TypeError ? 'Mất kết nối. Hãy mở lại Mo_OFDM.cmd.' : error.message;
+  } finally {
+    send.disabled = source.disabled = false;
+  }
+};
+
+source.onchange = async () => {
+  const file = source.files[0];
+  txBits.value = rxBits.value = '';
+  decodedBytes = undefined;
+  save.disabled = true;
+  result.value = '';
+  statusLine.textContent = '';
+  if (!file) return;
+  try {
+    const bits = (await file.text()).replace(/\s/g, '');
+    if (file !== source.files[0]) return;
+    if (/[^01]/.test(bits)) throw Error('Tệp chứa ký tự khác 0 và 1.');
+    rxBits.value = bits;
+    if (!bits.length || bits.length % 8) {
+      throw Error('Nhận ' + bits.length + ' bit; cần đủ từng nhóm 8 bit.');
+    }
+    const bytes = bytesFromBits(bits);
+    try {
+      result.value = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      showDamagedText(bytes, 'Dữ liệu không phải UTF-8 hợp lệ.');
+      return;
+    }
+    decodedBytes = bytes;
+    save.disabled = false;
+    statusLine.textContent = 'Đã giải mã ' + bits.length + ' bit.';
+  } catch (error) {
+    if (file !== source.files[0]) return;
+    statusLine.textContent = error instanceof TypeError ? 'Dữ liệu không phải UTF-8 hợp lệ.' : error.message;
+  }
+};
+save.onclick = () => {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([decodedBytes], {type: 'text/plain;charset=utf-8'}));
+  link.href = url;
+  link.download = 'van_ban_nhan.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+</script>
+</html>
