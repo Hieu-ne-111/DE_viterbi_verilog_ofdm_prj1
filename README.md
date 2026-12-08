@@ -5,7 +5,7 @@ Nhập một câu tiếng Việt hoặc tọa độ, bấm **Gửi qua FPGA** v�
 ## Chạy trên Windows
 
 1. **Chuẩn bị phần mềm:** cài Python 3 (có lệnh `py` hoặc `python`), GNU Octave với gói `signal` hoặc MATLAB với Signal Processing Toolbox, và Quartus Prime có `quartus_stp` cùng driver USB-Blaster. Nếu cài ở vị trí riêng, thêm thư mục chứa `octave-cli.exe` (hoặc `matlab.exe`) và `quartus_stp.exe` vào `PATH`.
-2. **Nạp bo:** kết nối USB-Blaster, mở Quartus Programmer, chọn đúng thiết bị và nạp tệp `.sof` có thiết kế OFDM/Viterbi và Virtual JTAG **đúng cho mẫu bo**. Chờ **100% (Successful)** rồi giữ nguyên nguồn và cáp. Bản GitHub không kèm bitstream; cấu hình DE10-Lite trong bộ dự án cục bộ dùng `output_files/quy_trinh.sof`.
+2. **Nạp bo DE10-Standard:** trong Quartus Programmer, chọn cáp USB-Blaster hoặc DE-SoC rồi nạp tệp `.sof` của thiết kế OFDM/Viterbi có Virtual JTAG cho **Cyclone V 5CSXFC6D6**. Chờ **100% (Successful)** rồi giữ nguyên nguồn và cáp. Bản GitHub không kèm bitstream. Không dùng `output_files/quy_trinh.sof` của cấu hình DE10-Lite (MAX 10) cho bo Standard.
 3. **Mở giao diện:** nếu tải từ GitHub, giải nén trước. Nhấn **Windows + E**, mở thư mục dự án trong File Explorer rồi nhấp đúp [Mo_OFDM.cmd](./Mo_OFDM.cmd). Nếu Windows ẩn đuôi tệp, chọn mục có loại **Windows Command Script**. Giữ cửa sổ lệnh mở; nếu trình duyệt không tự bật, mở địa chỉ `http://127.0.0.1:...` được in trong cửa sổ đó.
 4. **Gửi thử:** nhập `Xin chào` hoặc `22.501274,103.626136`, rồi nhấn **Enter** hoặc **Gửi qua FPGA**. Dùng **Shift + Enter** để xuống dòng. Muốn thử lại chỉ cần bấm gửi lần nữa, không phải nạp lại bo.
 
