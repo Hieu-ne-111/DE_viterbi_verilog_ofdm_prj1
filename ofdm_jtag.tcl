@@ -174,11 +174,11 @@ proc connect {} {
             if {[info exists ::env(OFDM_DEVICE)]} {
                 if {$dev ne $::env(OFDM_DEVICE)} {continue}
             } elseif {![string match -nocase *5CSXFC6D6* $dev] &&
-                      ![string match -nocase *5CSEBA6* $dev]} {continue}
+                      ![string match -nocase *5CSEBA6* $dev] && ![string match -nocase *10M50* $dev]} {continue}
             lappend matches [list $hw $dev]
         }
     }
-    if {[llength $matches] != 1} {error "Expected one DE10-Standard Cyclone V JTAG device; found $matches. Set OFDM_HARDWARE/OFDM_DEVICE to the exact Quartus names if needed."}
+    if {[llength $matches] != 1} {error "Expected one supported DE10-Standard or DE10-Lite JTAG device; found $matches. Set OFDM_HARDWARE/OFDM_DEVICE to the exact Quartus names if needed."}
     lassign [lindex $matches 0] hw dev
     puts "Hardware: $hw; Device: $dev"
     open_device -hardware_name $hw -device_name $dev
